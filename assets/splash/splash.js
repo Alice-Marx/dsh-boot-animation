@@ -23,6 +23,11 @@
 
   var ROOT_ID = 'dsh-boot-anim-tpl'
 
+  /* Every <video>/<audio> this runtime creates. The Desktop update gate needs
+     them even after they leave the DOM: a detached media element still holds
+     its Range response open and that connection outlives the boot screen. */
+  var MEDIA = (window.__DSH_BOOT_ANIM_TPL_MEDIA__ = window.__DSH_BOOT_ANIM_TPL_MEDIA__ || [])
+
   /* Route prefix for everything this runtime fetches. Injected by the Host so
      the same file serves any deployment; the literal is the package's own
      route prefix and is what an unprefixed page (the offline preview) gets. */
@@ -2545,6 +2550,7 @@
       node.setAttribute('data-layer', String(L.id || ('layer-' + i)))
       if (L.type === 'video') {
         var vnode = document.createElement('video')
+        MEDIA.push(vnode)
         vnode.className = 'dsu-tl-layer dsu-tl-video'
         vnode.setAttribute('data-layer', String(L.id || ('video-' + i)))
         /* v2.16.7：视频原声开关——第一幕用 act1VideoSound，第二幕用 act2VideoSound；默认静音 */
@@ -3513,6 +3519,7 @@
       try {
         var url = assetUrl(cue.slot)
         var a = new Audio(url)
+        MEDIA.push(a)
         var vol = cue.vol === undefined ? 0.9 : Math.max(0, Math.min(1, Number(cue.vol)))
         /* 音频总线：voice / sfx / amb，各自音量与静音 */
         var busKey = cue.bus || 'voice'
@@ -4067,6 +4074,17 @@
     replay: injectSelf,
     skip: requestSkip,
     finish: finish,
+    /* Desktop update gate: close every media Range response, attached or not. */
+    releaseMedia: function () {
+      for (var mi = 0; mi < MEDIA.length; mi++) {
+        try {
+          var mm = MEDIA[mi]
+          mm.pause()
+          mm.removeAttribute('src')
+          mm.load()
+        } catch (eMm) { /* already released */ }
+      }
+    },
     config: C
   }
 

@@ -57,7 +57,7 @@ async function mount(dir, config = {}, optional = true) {
 try {
   const app = await mount(profile)
   const initial = await app.manifest()
-  check('boot head injections preserved', app.injections.length === 2)
+  check('boot head injections preserved', app.injections.length === 3)
   check('reading manifest does not create media directories', !await exists(join(profile, 'data')))
   const originalNames = initial.map(clip => clip.name).sort()
   for (const [label, name, body, auth, expected] of [

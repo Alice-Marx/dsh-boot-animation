@@ -11,10 +11,15 @@
 这是一个社区插件，与 DeepSeek 不相关，也未获得 DeepSeek 的认可。
 
 - **软件包：** [`@ljwei-stak/dsh-boot-animation`](https://www.npmjs.com/package/@ljwei-stak/dsh-boot-animation)
-- **版本：** [0.6.7](https://github.com/Alice-Marx/dsh-boot-animation/releases/tag/v0.6.7)
+- **版本：** [0.6.8](https://github.com/Alice-Marx/dsh-boot-animation/releases/tag/v0.6.8)
 - **仓库：** [Alice-Marx/dsh-boot-animation](https://github.com/Alice-Marx/dsh-boot-animation)
 - **主题：** `dsh-plugin`
 - **目录分类：** UI & Experience（用户界面与体验）—— 已收录于 [DSH 插件目录](https://dsh-plugin.org/plugins/alice-marx/dsh-boot-animation)，并被 [dshfind](https://dshfind.com/zh/plugins/Alice-Marx/dsh-boot-animation) 索引；上面的徽章读的是实时状态。
+
+## 0.6.8 更新
+
+- **桌面更新不再等待开屏媒体**：页面监听 `dshDesktop.updates`；更新进入 `installing` 时，释放全部开屏/BGM 媒体响应（包括已经从 DOM 分离的元素），不再让暂停的 `<video>` 占着 Range 请求。每次开屏退场也会清掉元素的 `src` 并调用 `load()`。
+- **适配当前 DSH 的路由准入**：读取用户数据的路由接受 WebServer 交给 `required` 路由的已认证 `peer`；已移除的 `connection.requestRejection` 不再让它们在 DSH 0.3.x 上以 503 全部失败。
 
 ## 截图
 
@@ -33,21 +38,21 @@
 ### Web 版
 
 ```bash
-dsh plugin --profile web add @ljwei-stak/dsh-boot-animation@0.6.7 --save-exact
+dsh plugin --profile web add @ljwei-stak/dsh-boot-animation@0.6.8 --save-exact
 ```
 
 必须已满足宿主与 Node 的要求。
 
 ### 桌面版
 
-打开 **设置 -> 插件 -> 添加插件**，粘贴 `@ljwei-stak/dsh-boot-animation@0.6.7`，然后按提示从托盘彻底退出并重新打开。
+打开 **设置 -> 插件 -> 添加插件**，粘贴 `@ljwei-stak/dsh-boot-animation@0.6.8`，然后按提示从托盘彻底退出并重新打开。
 
 对于 Desktop 升级，如果实时安装 API 报告该软件包已安装，请先从托盘彻底退出，然后使用官方 Desktop 捆绑包装器——而不是较旧的全局 `dsh` 可执行文件。
 
 Windows 默认位置的可复制离线命令：
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add '@ljwei-stak/dsh-boot-animation@0.6.7' --save-exact
+& "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop add '@ljwei-stak/dsh-boot-animation@0.6.8' --save-exact
 ```
 
 如果 DeepSeek Harness 安装在其他位置，请相应调整包装器路径。如果你使用自定义 `DSH_HOME`，在运行此命令时请保留该设置。不要在 Linux 或 macOS 上使用这个确切的 Windows 路径。
@@ -182,9 +187,10 @@ node verify/verify-entry.mjs
 node verify/verify-degraded.mjs
 node verify/verify-options.mjs
 node verify/verify-custom-clips.mjs
+node verify/verify-update-gate.mjs
 ```
 
-0.6.7 版本通过了 568 项检查；但这并不意味着每个 Desktop 版本或操作系统都经过了完整的端到端测试。
+0.6.8 版本通过了 594 项检查；但这并不意味着每个 Desktop 版本或操作系统都经过了完整的端到端测试。
 
 有关开发和设置详情，请参阅 [AGENTS.md](AGENTS.md)、[MANUAL.md](MANUAL.md) 和 [INSTALL.md](INSTALL.md)。归档的历史记录保存在 [docs/DEVELOPMENT_NOTES.md](docs/DEVELOPMENT_NOTES.md)，不具有权威性。
 

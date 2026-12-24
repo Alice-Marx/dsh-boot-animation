@@ -84,9 +84,10 @@ check('all twenty-eight routes are registered', routes.length === 28, routes.map
 const table = []
 check('the injection listener is subscribed', typeof listeners.get('webserver/index-inject') === 'function')
 listeners.get('webserver/index-inject')(table)
-equal('the pre-boot screen is still injected', table.length, 2)
+equal('the pre-boot screen is still injected', table.length, 3)
+check('the desktop-update media gate leads the head rows', table[0].text.includes('dshDesktop'))
 check('the config row still parses',
-  table[0].text.startsWith('globalThis.__DSH_BOOT_ANIM_CFG__={'), table[0].text.slice(0, 40))
+  table[1].text.startsWith('globalThis.__DSH_BOOT_ANIM_CFG__={'), table[1].text.slice(0, 40))
 equal('warnings recorded', log.length, 1)
 check('the warning names the cause and the fix',
   log[0].includes('volatile') && log[0].includes('3.18.4') && log[0].startsWith('boot-animation:'), log[0])

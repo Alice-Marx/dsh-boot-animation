@@ -73,6 +73,41 @@ import z from '@deepseek-ai/schemastery'
 const BOOT_SCREEN_PATH = fileURLToPath(new URL('./src/boot-screen.js', import.meta.url))
 
 /**
+ * Desktop-update gate injected into the head of both boot forms.
+ *
+ * DSH Desktop asks the Host to stop before installing an update, and the Host
+ * waits for admitted requests to settle. A paused or detached <video> can keep
+ * its Range response alive for as long as the page lives — that is one of the
+ * long-lived connections which used to hold the install check until its 10 s
+ * deadline and surface as "task inspection timed out". `dshDesktop.updates`
+ * (protocol 1, DSH Desktop 0.2.2-rc.5+) tells the page when the install starts:
+ * close every clip/BGM response right then. A failed or cancelled install
+ * leaves the page in `ready`/`error`, so a later retry still gets its gate; a
+ * web page without `dshDesktop.updates` is left exactly as it was.
+ */
+const UPDATE_WATCH = `(function(){try{
+var d=globalThis.dshDesktop;
+if(!d||d.protocolVersion!==1||!d.updates||typeof d.updates.subscribe!=='function')return;
+var done=false;
+function release(){
+  if(done)return;
+  done=true;
+  try{
+    var m=document.querySelectorAll('video,audio');
+    for(var i=0;i<m.length;i++){try{m[i].pause();m[i].removeAttribute('src');m[i].load();}catch(e){}}
+    var n=globalThis.__DSH_BOOT_ANIM__;
+    if(n&&typeof n.releaseMedia==='function')n.releaseMedia();
+    var a=globalThis.__DSH_BOOT_ANIM_TPL_API__;
+    if(a&&typeof a.releaseMedia==='function')a.releaseMedia();
+  }catch(e){}
+}
+function check(s){if(s&&s.phase==='installing')release();}
+var notified=false;
+try{d.updates.subscribe(function(s){notified=true;check(s);});}catch(e){}
+try{var p=d.updates.status();if(p&&typeof p.then==='function')p.then(function(s){if(!notified)check(s);},function(){});}catch(e){}
+}catch(e){}})()`
+
+/**
  * The vendored runtime's static media, resolved from this module.
  *
  * The interface sound effects and the voice packs live beside the runtime they
@@ -1109,8 +1144,8 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/templates.json`,
-    handler: (req, res) => {
-      if (rejected(req, res, fence)) return
+    handler: (req, res, peer) => {
+      if (rejected(req, res, fence, peer)) return
       try {
         sendJson(res, 200, {
           templates: templates.listTemplates(),
@@ -1133,7 +1168,7 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'prefix',
     path: `${TPL_ROUTE}/template`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
         const requested = decodeURIComponent((req.url ?? '').split('?')[0])
           .slice(`${TPL_ROUTE}/template/`.length)
@@ -1147,7 +1182,7 @@ export function apply(ctx, config) {
           sendJson(res, 404, { ok: false, error: '模板不存在。' })
           return
         }
-        if (template.__source === 'user' && rejected(req, res, fence)) return
+        if (template.__source === 'user' && rejected(req, res, fence, peer)) return
         sendJson(res, 200, { ok: true, template: publicTemplate(template) })
       })().catch((error) => {
         ctx.logger?.error?.('boot-animation: template data route failed', error)
@@ -1168,7 +1203,7 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'prefix',
     path: `${TPL_ROUTE}/template-asset`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
         const pathname = decodeURIComponent((req.url ?? '').split('?')[0])
         const rest = pathname.slice(`${TPL_ROUTE}/template-asset/`.length)
@@ -1180,7 +1215,7 @@ export function apply(ctx, config) {
           sendJson(res, 404, { ok: false, error: '素材不存在。' })
           return
         }
-        if (hit.source === 'user' && rejected(req, res, fence)) return
+        if (hit.source === 'user' && rejected(req, res, fence, peer)) return
         await serveClip(hit.file, req, res)
       })().catch((error) => {
         ctx.logger?.error?.('boot-animation: template asset route failed', error)
@@ -1201,7 +1236,7 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'prefix',
     path: `${TPL_ROUTE}/template-file`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
         const pathname = decodeURIComponent((req.url ?? '').split('?')[0])
         const rest = pathname.slice(`${TPL_ROUTE}/template-file/`.length)
@@ -1213,7 +1248,7 @@ export function apply(ctx, config) {
           sendJson(res, 404, { ok: false, error: '文件不存在。' })
           return
         }
-        if (hit.untrusted && rejected(req, res, fence)) return
+        if (hit.untrusted && rejected(req, res, fence, peer)) return
         await sendTemplateFile(res, hit.file, rel, hit.untrusted, req)
       })().catch((error) => {
         ctx.logger?.error?.('boot-animation: template file route failed', error)
@@ -1233,9 +1268,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/frame-session`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
           sendJson(res, 405, { ok: false, error: '这个地址只接受 POST。' })
           return
@@ -1349,8 +1384,8 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/music/list`,
-    handler: (req, res) => {
-      if (rejected(req, res, fence)) return
+    handler: (req, res, peer) => {
+      if (rejected(req, res, fence, peer)) return
       try {
         sendJson(res, 200, { ok: true, files: music.list() })
       } catch (error) {
@@ -1370,10 +1405,10 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'prefix',
     path: `${TPL_ROUTE}/music/file`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
         const name = basename(new URL(req.url ?? '/', 'http://localhost').searchParams.get('name') ?? '')
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         const absolute = music.resolveFile(name)
         if (absolute === null) {
           sendJson(res, 404, { ok: false, error: '这首音乐不在了。' })
@@ -1408,9 +1443,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'prefix',
     path: `${TPL_ROUTE}/music/upload`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
           sendJson(res, 405, { ok: false, error: '这个地址只接受 POST。' })
           return
@@ -1460,9 +1495,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/music/delete`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
           sendJson(res, 405, { ok: false, error: '这个地址只接受 POST。' })
           return
@@ -1524,8 +1559,8 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/templates`,
-    handler: (req, res) => {
-      if (rejected(req, res, fence)) return
+    handler: (req, res, peer) => {
+      if (rejected(req, res, fence, peer)) return
       try {
         sendJson(res, 200, { ok: true, active: '', templates: templates.listTemplates() })
       } catch (error) {
@@ -1539,7 +1574,7 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/preview-template`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
         const match = /[?&]id=([a-z0-9-]+)/i.exec(String(req.url ?? ''))
         const id = match === null ? '' : match[1]
@@ -1555,7 +1590,7 @@ export function apply(ctx, config) {
           sendJson(res, 404, { ok: false, error: '模板不存在。' })
           return
         }
-        if (template.__source === 'user' && rejected(req, res, fence)) return
+        if (template.__source === 'user' && rejected(req, res, fence, peer)) return
         sendJson(res, 200, { ok: true, template: publicTemplate(template) })
       })().catch((error) => {
         ctx.logger?.error?.('boot-animation: editor preview-template route failed', error)
@@ -1576,9 +1611,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/editor/draft`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
           sendJson(res, 405, { ok: false, error: '这个地址只接受 POST。' })
           return
@@ -1664,9 +1699,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/templates/save`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
           sendJson(res, 405, { ok: false, error: '这个地址只接受 POST。' })
           return
@@ -1707,9 +1742,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/template-assets/upload`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
           sendJson(res, 405, { ok: false, error: '这个地址只接受 POST。' })
           return
@@ -1751,9 +1786,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/store`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         const force = /[?&]refresh=1/.test(String(req.url ?? ''))
         try {
           const list = await store.list(force)
@@ -1785,9 +1820,9 @@ export function apply(ctx, config) {
   ctx.effect(() => server.register({
     kind: 'exact',
     path: `${TPL_ROUTE}/store/install`,
-    handler: (req, res) => {
+    handler: (req, res, peer) => {
       void (async () => {
-        if (rejected(req, res, fence)) return
+        if (rejected(req, res, fence, peer)) return
         if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
           sendJson(res, 405, { ok: false, error: '这个地址只接受 POST。' })
           return
@@ -1901,6 +1936,7 @@ export function apply(ctx, config) {
 
     // The row reads a plain global the script fills in, so the injection stays
     // JSON-serializable data and the script itself stays a static asset.
+    table.push({ kind: 'script', placement: 'head', text: UPDATE_WATCH })
     table.push({
       kind: 'script',
       placement: 'head',
@@ -2176,6 +2212,7 @@ function templateRows(store, settings) {
     // runtime. `script-src` rather than a script tag inside an html row,
     // because the desktop build renders html rows as text and never executes
     // the tags inside them — the runtime would simply never run.
+    { kind: 'script', placement: 'head', text: UPDATE_WATCH },
     { kind: 'html', placement: 'body', html: `<div id="${TPL_ROOT_ID}" class="dsu-root dsu-boot"></div>` },
     { kind: 'script', placement: 'body', text: TPL_BOOTSTRAP },
     { kind: 'script-preload', src: `${TPL_ROUTE}/splash.js` },

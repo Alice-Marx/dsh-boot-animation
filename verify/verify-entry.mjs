@@ -351,7 +351,7 @@ function render(bundle) {
 }
 
 const CFG_PREFIX = 'globalThis.__DSH_BOOT_ANIM_CFG__='
-const injectedConfig = (rows) => JSON.parse(rows[0].text.slice(CFG_PREFIX.length))
+const injectedConfig = (rows) => JSON.parse(rows[1].text.slice(CFG_PREFIX.length))
 
 const enabled = mount(makeCtx(), Config({}))
 // Three for the clip screen — the manifest, the clip bytes, and the on-demand
@@ -399,13 +399,15 @@ check('the three clip routes still come first',
 check('no ctx.settings read, no warning', enabled.log.length === 0, JSON.stringify(enabled.log))
 
 const enabledRows = render(enabled)
-equal('two head rows injected when enabled', enabledRows.length, 2)
+equal('three head rows injected when enabled', enabledRows.length, 3)
 equal('first row placement', [enabledRows[0].kind, enabledRows[0].placement], ['script', 'head'])
-check('config row assigns the documented global', enabledRows[0].text.startsWith(CFG_PREFIX),
-  enabledRows[0].text.slice(0, 44))
+check('first row is the desktop-update media gate',
+  enabledRows[0].text.includes('dshDesktop') && enabledRows[0].text.includes('releaseMedia'))
+check('config row assigns the documented global', enabledRows[1].text.startsWith(CFG_PREFIX),
+  enabledRows[1].text.slice(0, 44))
 equal('injected config', injectedConfig(enabledRows), INJECTED_DEFAULTS)
-check('second row is the boot screen source verbatim', enabledRows[1].text === bootScreenSource,
-  enabledRows[1].text === '' ? 'EMPTY (src/boot-screen.js unreadable)' : enabledRows[1].text.length + ' chars')
+check('third row is the boot screen source verbatim', enabledRows[2].text === bootScreenSource,
+  enabledRows[2].text === '' ? 'EMPTY (src/boot-screen.js unreadable)' : enabledRows[2].text.length + ' chars')
 
 const off = mount(makeCtx(), Config({ enabled: false }))
 equal('no head rows injected when disabled', render(off).length, 0)
@@ -413,7 +415,7 @@ equal('no warning when disabled', off.log.length, 0)
 
 const noConfig = mount(makeCtx(), undefined)
 const noConfigRows = render(noConfig)
-equal('two head rows with no applied config (no schema resolution)', noConfigRows.length, 2)
+equal('three head rows with no applied config (no schema resolution)', noConfigRows.length, 3)
 check('...and they still carry the defaults', injectedConfig(noConfigRows).fadeMs === 2000)
 
 const partial = mount(makeCtx(), { fadeMs: 4000 })
@@ -447,7 +449,7 @@ function globalOf(rows, name) {
 
 const tplBundle = mount(makeCtx(), Config({ form: 'template' }))
 const tplRows = render(tplBundle)
-equal('nine rows for the template form', tplRows.length, 9)
+equal('ten rows for the template form', tplRows.length, 10)
 equal('row order (kind, placement, target)',
   tplRows.map((row) => [row.kind, row.placement ?? '', row.src ?? row.path ?? (row.text || row.html || '').slice(0, 24)]),
   [['style', '', 'html.dsu-lock,html.dsu-l'],
@@ -455,13 +457,14 @@ equal('row order (kind, placement, target)',
     ['script', 'head', 'globalThis.__DSH_BOOT_AN'],
     ['script', 'head', 'globalThis.__DSH_BOOT_AN'],
     ['script', 'head', 'globalThis.__DSH_BOOT_AN'],
+    ['script', 'head', '(function(){try{\nvar d=g'],
     ['html', 'body', '<div id="dsh-boot-anim-t'],
     ['script', 'body', '(function(){try{\nvar c=g'],
     ['script-preload', '', '/plugins/dsh-boot-animation/tpl/splash.js'],
     ['script-src', 'body', '/plugins/dsh-boot-animation/tpl/splash.js']])
 check('the runtime is preloaded before it is executed',
-  tplRows[7].kind === 'script-preload' && tplRows[8].kind === 'script-src'
-  && tplRows[7].src === tplRows[8].src)
+  tplRows[8].kind === 'script-preload' && tplRows[9].kind === 'script-src'
+  && tplRows[8].src === tplRows[9].src)
 
 // The runtime's own contract: the route prefix, its config, and the template
 // data, all as plain globals the script-src row reads after them.
@@ -501,15 +504,15 @@ equal('...and it is the built-in archive-warm',
 check('no second-act global when template2 is empty',
   globalOf(tplRows, '__DSH_BOOT_ANIM_TPL_2__') === undefined)
 check('the mount point is the runtime\'s own root id',
-  tplRows[5].html === '<div id="dsh-boot-anim-tpl" class="dsu-root dsu-boot"></div>')
+  tplRows[6].html === '<div id="dsh-boot-anim-tpl" class="dsu-root dsu-boot"></div>')
 check('the bootstrap decides session/daily and arms the nine-second fallback',
-  tplRows[6].text.includes("sessionStorage.getItem('dsh-boot-animation:tpl-shown')")
-  && tplRows[6].text.includes('__DSH_BOOT_ANIM_TPL_RUNNING__')
-  && tplRows[6].text.includes('9000'))
+  tplRows[7].text.includes("sessionStorage.getItem('dsh-boot-animation:tpl-shown')")
+  && tplRows[7].text.includes('__DSH_BOOT_ANIM_TPL_RUNNING__')
+  && tplRows[7].text.includes('9000'))
 
 // A second act adds exactly one row, in the right place.
 const twoActs = render(mount(makeCtx(), Config({ form: 'template', template: 'archive-warm', template2: 'deep-sonar' })))
-equal('ten rows with a second act', twoActs.length, 10)
+equal('eleven rows with a second act', twoActs.length, 11)
 const secondData = globalOf(twoActs, '__DSH_BOOT_ANIM_TPL_2__')
 equal('...and its data global is the second template',
   [secondData.id, secondData.steps.length], ['deep-sonar', 5])
@@ -517,16 +520,16 @@ equal('...and its data global is the second template',
 // The template-form rows carry the template screen's own settings; the video
 // screen's two rows are still what a video form serves, byte for byte.
 const backToVideo = render(mount(makeCtx(), Config({ form: 'video' })))
-equal('the video form still serves exactly two head rows', backToVideo.length, 2)
+equal('the video form still serves exactly three head rows', backToVideo.length, 3)
 equal('...and the same config as before', injectedConfig(backToVideo), INJECTED_DEFAULTS)
-check('...and the same screen source as before', backToVideo[1].text === bootScreenSource)
+check('...and the same screen source as before', backToVideo[2].text === bootScreenSource)
 
 // A template that cannot be read or validated falls back to the clip screen,
 // because a boot page with no screen at all is the one outcome this package
 // exists to prevent.
 const broken = mount(makeCtx(), Config({ form: 'template', template: 'no-such-template' }))
 const brokenRows = render(broken)
-equal('a missing template falls back to the two clip rows', brokenRows.length, 2)
+equal('a missing template falls back to the three clip rows', brokenRows.length, 3)
 check('...and says so in the log',
   broken.log.some((entry) => entry[0] === 'warn' && entry[1].includes('no-such-template')),
   JSON.stringify(broken.log))
@@ -537,7 +540,7 @@ const brokenIdRows = render(brokenId)
 // form still serves its nine rows — with the DEFAULT template's data, not the
 // junk id's. That is the sanitising half of the two-layer design; the store's
 // own rejection path is what the missing-template case above exercises.
-equal('an illegal template id is sanitised, not served', brokenIdRows.length, 9)
+equal('an illegal template id is sanitised, not served', brokenIdRows.length, 10)
 equal('...to the documented default template',
   globalOf(brokenIdRows, '__DSH_BOOT_ANIM_TPL_1__').id, 'archive-warm')
 
@@ -577,10 +580,10 @@ equal('a committed behaviour switch reaches the injection',
 liveConfig.enabled[VOLATILE_REF](false)
 equal('turning it off through the reference stops the injection', render(live).length, 0)
 liveConfig.enabled[VOLATILE_REF](true)
-equal('and turning it back on restores it', render(live).length, 2)
+equal('and turning it back on restores it', render(live).length, 3)
 
 liveConfig.disabledClips[VOLATILE_REF]([FIXTURE])
-equal('a committed clip exclusion is visible to the manifest route', render(live).length, 2)
+equal('a committed clip exclusion is visible to the manifest route', render(live).length, 3)
 
 // ---------------------------------------------------------------------------
 // 5. The manifest route: unchanged shape, unchanged cache headers.

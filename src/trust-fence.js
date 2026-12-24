@@ -65,9 +65,14 @@ export function sendRejection(res, status, reason) {
  * @param req - incoming request.
  * @param res - outgoing response, written to when the request is rejected.
  * @param guard - `{ connection }` with a live connection service, or null.
+ * @param peer - the authenticated peer DSH passes to a WebServer handler after
+ *   DSH 0.2.2-rc.3 (where `connection.requestRejection` no longer exists).
+ *   WebServer's default `auth: 'required'` already refused every request that
+ *   reaches this point without one, so the fence is satisfied.
  * @returns true when the request was rejected and the response already sent.
  */
-export function rejected(req, res, guard) {
+export function rejected(req, res, guard, peer) {
+  if (peer !== undefined && peer !== null) return false
   if (!guard || typeof guard.connection?.requestRejection !== 'function') {
     sendRejection(res, 503, 'guard-unavailable')
     return true

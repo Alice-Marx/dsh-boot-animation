@@ -371,6 +371,43 @@
   var previewDone = null
 
   /**
+   * Stop a clip's network response for good.
+   *
+   * pause() alone only stops the clock: Chromium keeps a media element's Range
+   * response open while the element holds a source. That is a long-lived
+   * connection the Desktop update-drain waits on. Clearing src and calling
+   * load() releases it immediately — used after every exit, and by the update
+   * gate when the desktop tells us an install is starting.
+   * @param video - the media element to release.
+   */
+  function releaseVideo(video) {
+    if (!video) return
+    try {
+      if (typeof video.pause === 'function') video.pause()
+    } catch (error) {
+      /* already stopped */
+    }
+    try {
+      if (typeof video.removeAttribute === 'function') video.removeAttribute('src')
+    } catch (error) {
+      /* a mock or a locked-down element */
+    }
+    try {
+      if (typeof video.load === 'function') video.load()
+    } catch (error) {
+      /* already unloaded */
+    }
+  }
+
+  namespace.releaseMedia = function () {
+    try {
+      releaseVideo(parts.video())
+    } catch (error) {
+      /* no live element to release */
+    }
+  }
+
+  /**
    * Adopt the settings a preview was asked for.
    *
    * Each of these is a `var` that the machinery below reads at call time, so
@@ -808,22 +845,14 @@
       // own deadline was scheduled first, so it wins the tie and runs first.
       globalThis.setTimeout(function () { video.style.opacity = '0' }, span / 2)
       globalThis.setTimeout(function () {
-        try {
-          video.pause()
-        } catch (error) {
-          /* already stopped */
-        }
+        releaseVideo(video)
         if (video.parentNode) video.parentNode.removeChild(video)
       }, span + AUDIO_GRACE_MS)
     } else {
       // A tail dissolve's clip is over by the end of `span` (the ramp is exactly
       // that long), so the pause lands just after the ramp and the clip's own end.
       globalThis.setTimeout(function () {
-        try {
-          video.pause()
-        } catch (error) {
-          /* an unplayed video needs no pause */
-        }
+        releaseVideo(video)
       }, span + 150)
     }
   }

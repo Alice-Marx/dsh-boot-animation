@@ -103,6 +103,8 @@ class Element {
 
   setAttribute(name, value) { this.attrs[name] = String(value) }
   getAttribute(name) { return name in this.attrs ? this.attrs[name] : null }
+  removeAttribute(name) { delete this.attrs[name]; if (name === 'src') this.src = '' }
+  load() { this.loadCalls = (this.loadCalls ?? 0) + 1 }
   appendChild(node) { node.parentNode = this; this.children.push(node); return node }
   replaceChild(next, old) {
     const index = this.children.indexOf(old)
@@ -753,6 +755,20 @@ const closeButton = editorCard.refresh().find((node) => node.type === 'button'
 check('the overlay can be closed', closeButton !== undefined)
 closeButton?.props.onClick()
 check('...and closing drops it', findIframe() === undefined)
+
+// The desktop update gate and the exit both release the clip's network
+// response, not just its clock: a paused or detached <video> otherwise keeps
+// its Range response (and that connection outlives the boot screen).
+{
+  const bundle = mount({ sound: true }, { playPolicy: 'allow' })
+  await settle()
+  const v = video(bundle)
+  check('the clip is mounted with a source', v.src !== '' && v.src !== undefined, String(v.src))
+  overlay(bundle).releaseMedia()
+  check('releaseMedia clears the source, stops the clock and calls load()',
+    v.src === '' && v.paused === true && v.loadCalls === 1,
+    'src=' + JSON.stringify(v.src) + ' paused=' + String(v.paused) + ' loads=' + String(v.loadCalls))
+}
 
 // A bundle that is not the current build of the source is the one artifact
 // failure this package cannot detect at runtime: the shell serves lib/, the
