@@ -19,7 +19,7 @@ This is a community plugin, not affiliated with or endorsed by DeepSeek.
 ## What's new in 0.6.9
 
 - **Every clip a retry replaced is released too.** The clip screen now records every `<video>` it creates, so when the Desktop update gate or the final exit calls `releaseMedia()`, videos detached by a failed attempt are paused, have their `src` cleared and call `load()` as well. (The 0.6.8 gate already released the current element and both template scopes.)
-- **About the "desktop update: task inspection timed out" failure.** DSH Desktop's update lock drains in-flight `/api` requests and times out after 10 s. The boot screen's media routes live under `/plugins/dsh-boot-animation/...`, so they are not part of that drain. The long request seen on this profile was another plugin's `/api/bot` `browser-wait` long poll (`@ljwei-stak/dsh-model-route-bot`); that poll is now bounded to 2 s and ends when its request is aborted (model-route-bot 0.87.4).
+- **About the "desktop update: task inspection timed out" failure.** DSH Desktop's update lock drains in-flight `/api` requests and times out after 10 s. The boot screen's media routes live under `/plugins/dsh-boot-animation/...`, so they are not part of that drain. The long request seen on this profile was another plugin's `/api/bot` `browser-wait` long poll (`@ljwei-stak/dsh-model-route-bot`); that poll is now bounded to 2 s, well inside the 10 s drain (model-route-bot 0.87.4).
 - **Current DSH route admission.** Routes that read user data accept the authenticated `peer` the WebServer hands to a `required` route; the removed `connection.requestRejection` no longer makes them fail closed with 503 on DSH 0.3.x.
 
 ## Screenshots

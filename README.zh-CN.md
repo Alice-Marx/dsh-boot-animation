@@ -19,7 +19,7 @@
 ## 0.6.9 更新
 
 - **失败重试后遗留的视频也会释放**：影片开屏现在记录它创建的每一个 `<video>`。更新门或最终退场调用 `releaseMedia()` 时，被失败尝试替换、已经从 DOM 分离的旧元素也会被暂停、清掉 `src` 并调用 `load()`（0.6.8 的更新门已经会释放当前元素和模板作用域）。
-- **关于「安装更新失败：task inspection timed out」**：DSH Desktop 的更新锁会等待在途的 `/api` 请求，10 秒后超时。开屏媒体路由都在 `/plugins/dsh-boot-animation/...` 下，不属于这次等待。本机 profile 里真正卡住的是另一个插件的 `/api/bot` `browser-wait` 长轮询（`@ljwei-stak/dsh-model-route-bot`）；该轮询现已限制为 2 秒，并会在请求中止时立刻结束（model-route-bot 0.87.4）。
+- **关于「安装更新失败：task inspection timed out」**：DSH Desktop 的更新锁会等待在途的 `/api` 请求，10 秒后超时。开屏媒体路由都在 `/plugins/dsh-boot-animation/...` 下，不属于这次等待。本机 profile 里真正卡住的是另一个插件的 `/api/bot` `browser-wait` 长轮询（`@ljwei-stak/dsh-model-route-bot`）；该轮询现已限制为 2 秒，远小于 10 秒的等待上限（model-route-bot 0.87.4）。
 - **适配当前 DSH 的路由准入**：读取用户数据的路由接受 WebServer 交给 `required` 路由的已认证 `peer`；已移除的 `connection.requestRejection` 不再让它们在 DSH 0.3.x 上以 503 全部失败。
 
 ## 截图
