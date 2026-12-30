@@ -28,6 +28,14 @@
   if (globalThis.__DSH_BOOT_ANIM__) return
 
   var HOLD_MS = typeof cfg.holdMs === 'number' ? cfg.holdMs : 15000
+  // Every <video> this scope ever creates. A retry replaces the element and
+  // detaches the previous one, which still holds its media Range response; the
+  // Desktop update gate releases every one of them, not just the current one.
+  var ALL_MEDIA = []
+  function trackMedia(element) {
+    ALL_MEDIA.push(element)
+    return element
+  }
   // How long the dissolve into the app takes. Configurable, so it is clamped
   // rather than trusted: a zero would make the overlay vanish between frames and
   // a huge value would hold the user on a decorative screen.
@@ -214,7 +222,7 @@
     root.setAttribute('aria-label', 'DSH boot animation')
     root.setAttribute('data-state', 'idle')
     root.setAttribute('data-hint', SHOW_HINT ? '1' : '0')
-    var video = document.createElement('video')
+    var video = trackMedia(document.createElement('video'))
     video.className = 'dshba-video'
     video.muted = true
     // Looping only in `click` mode. The other two modes are driven by the clip's
@@ -400,10 +408,20 @@
   }
 
   namespace.releaseMedia = function () {
+    var current = null
     try {
-      releaseVideo(parts.video())
+      current = parts.video()
     } catch (error) {
       /* no live element to release */
+    }
+    if (current) releaseVideo(current)
+    for (var i = 0; i < ALL_MEDIA.length; i++) {
+      if (ALL_MEDIA[i] === current) continue
+      try {
+        releaseVideo(ALL_MEDIA[i])
+      } catch (error) {
+        /* one dead element must not stop the rest */
+      }
     }
   }
 
@@ -1215,7 +1233,7 @@
 
           // A fresh element per attempt: a failed source leaves an element in an
           // error state that a later load on the same element does not clear.
-          var video = document.createElement('video')
+          var video = trackMedia(document.createElement('video'))
           var current = parts.video()
           video.className = current.className
           // See the note in build(): a looping clip never reports its own end,

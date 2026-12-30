@@ -118,5 +118,17 @@ check('the template runtime records every created media element', SPLASH.include
   check('a desktop page without the updates API is left alone', !threw)
 }
 
+console.log('\n[3] the clip screen tracks every media element it ever made')
+{
+  // A retry replaces the <video> and detaches the old one; a detached element
+  // still holds its Range response. releaseMedia must reach all of them, not
+  // only the element that happens to be current.
+  check('boot-screen keeps a registry of created media', SCREEN.includes('var ALL_MEDIA = []') && SCREEN.includes('function trackMedia('))
+  check('both the first video and each retry video are registered',
+    (SCREEN.match(/trackMedia\(document\.createElement\('video'\)\)/g) || []).length === 2)
+  check('releaseMedia releases the current element first, then the rest',
+    /if \(current\) releaseVideo\(current\)[\s\S]*ALL_MEDIA\[i\] === current/.test(SCREEN))
+}
+
 console.log('\n' + (failures === 0 ? 'PASS' : 'FAIL') + ' — ' + (checks - failures) + '/' + checks + ' checks')
 process.exit(failures === 0 ? 0 : 1)
